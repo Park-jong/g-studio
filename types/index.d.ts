@@ -37,6 +37,8 @@ declare module 'claude-code' {
       requests: Shaped<Req[]>
       /** 이번 사용자 메시지가 Fable agent 작업을 요청했는가 (사용자 전용 agent 호출 허가) */
       fablePermit: Shaped<boolean>
+      /** handoff id → 마지막으로 메인 세션에 알린 상태 (.dev-team/handoff/, Codex 협업) */
+      handoffSeen: Shaped<Record<string, string>>
     }
   }
 }

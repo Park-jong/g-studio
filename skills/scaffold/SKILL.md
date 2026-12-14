@@ -35,6 +35,7 @@ description: gamestudio 3단계. 사용할 기술 스택을 정하고(기본 Pha
 4. 세로 게임이면 `src/config.ts`의 `GAME_WIDTH/GAME_HEIGHT`를 바꾸고 `ORIENTATION = 'portrait'`, `index.html` 회전 안내 문구를 "세로로"로 바꾼다.
 5. **포트 확인** — 사용자가 동시에 띄우는 다른 프로젝트와 포트가 겹치는지 묻거나, 같은 상위 폴더의 다른 게임 `vite.config.*`·`CLAUDE.md`에서 쓰는 포트를 확인한다. 겹치면 `vite.config.ts`에 `server: { port: N, strictPort: true }`를 넣고 CLAUDE.md 명령어 표에 적는다.
 6. `docs/` 폴더가 없으면 만든다. 검증 문제 기록(`docs/verification-issues.md`)은 첫 dev-cycle이 만든다.
+7. `/gamestudio:codex-setup` 절차로 Codex 지침(`AGENTS.md`)과 역할 표를 만든다. Codex 를 쓰지 않아도 만들어 둔다 (그림 역할의 기본 담당이 Codex 다).
 
 ## 3. 확인
 

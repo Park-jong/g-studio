@@ -27,6 +27,7 @@
 - `/dev-team <작업 내용>`: 메인 세션이 총괄 디렉터로서 조직에 일을 맡깁니다(`guides/director.md`, 코드 작업이면 dev-cycle 절차도 따름). 작업 중에도 메인 세션과 대화하거나 "멈춰 줘"로 중단할 수 있습니다.
 - `/dev-team`: 조직 현황 패널만 엽니다.
 - `/dev-team-status [팀]`: 맡긴 작업, `TODO.md` 현재 상태, 진행 중인 역할, 팀별 할 일, 열린 타 팀 요청. `design`·`tech`·`content`·`qa`를 붙이면 그 팀 상세.
+- `/dev-team-roles [art|dev|qa claude|codex]`: 역할 표 보기·바꾸기. 그림·그래픽·디자인 / 개발 / QA 를 Claude 와 Codex 중 누가 맡는지 정합니다 (아래 "Codex 와 협업").
 - `/dev-team-fable <요청>`: 사용자 전용 Fable 3D 모델러에게 작업을 맡깁니다.
 
 ## 조직
@@ -64,6 +65,23 @@ agent 정의의 `model`과 hook 양쪽에 지정되어, 호출하는 쪽이 다�
 ### 사용자 전용 Fable agent
 
 일반 3D 모델 작업은 콘텐츠 팀의 3D 모델러가 하고, `gamestudio:fable-modeler`는 사용자가 `/dev-team-fable <요청>`을 쓰거나 메시지에 "fable"/"페이블"을 넣었을 때만 동작합니다. 허가는 그 메시지에 대한 응답 동안만 유효하고, 팀장이나 다른 agent가 부르면 항상 거부됩니다.
+
+## Codex 와 협업
+
+Claude 메인 세션과 **Codex 메인 세션**이 같은 게임 저장소에서 함께 일합니다. 둘은 기억을 나누지 않고 저장소의 파일로 협업합니다.
+
+| 파일 | 내용 |
+| --- | --- |
+| `.dev-team/roles.json` | 역할 표. `art`(그림·그래픽·디자인) · `dev`(개발) · `qa`(QA) 를 `claude` 또는 `codex` 중 누가 맡는지. 기본값: 그림 Codex, 개발·QA Claude |
+| `.dev-team/handoff/` | 서로 넘기는 일. 작업 1건 = 파일 1개 (`claude-001.md`, `codex-001.md`). 상태: 대기 → 진행 → 완료 / 막힘 |
+| `AGENTS.md` | Codex 가 읽는 지침 (역할 표·handoff·커밋 규칙·코딩 규칙). `/gamestudio:codex-setup` 이 만듭니다 |
+
+- **역할 바꾸기**: `/dev-team-roles dev codex` 처럼 명령으로, 또는 control_room 대시보드의 스위치로. Claude 사용량이 부족할 때 개발·QA 를 Codex 로 넘기는 용도입니다. Codex 세션에서도 "개발을 Codex 로" 라고 하면 같은 파일을 바꿉니다.
+- **Claude → Codex**: 총괄 디렉터가 Codex 담당 역할의 일을 `create_handoff` 도구로 넘깁니다. 역할이 Codex 담당이면 hook 이 아트 디렉터·개발 팀장·QA 팀장 호출을 막고 handoff 로 넘기라고 안내합니다.
+- **Codex → Claude**: Codex 가 `codex-NNN.md` 를 만들면, 다음 메시지 때 hook 이 메인 세션에 알립니다 (Claude 가 넘긴 일이 끝나거나 막혀도 알림). `/dev-team-status` 에도 나옵니다.
+- **깨우기**: 두 세션은 따로 돌아서, 상대에게 일이 넘어가면 그 세션에 말을 걸어야 합니다. control_room 에서 Codex 를 터미널로 띄우면 "Codex에 전달" / "Claude에 전달" 버튼으로 한 번에 보냅니다.
+- **커밋은 각자**: 자기가 바꾼 파일만 `git add <파일>` 로 커밋합니다. 역할 표와 handoff 는 작업 상태라 git 에서 뺍니다 (`.dev-team/.gitignore`).
+- **준비**: 게임 폴더에서 `/gamestudio:codex-setup` (새 게임은 scaffold 가 실행). Codex 명령줄 도구가 있으면 control_room 에서 Codex 세션을 띄울 수 있습니다: `npm install -g @openai/codex`.
 
 ## 코드 작업 (dev-cycle)
 

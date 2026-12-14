@@ -18,6 +18,11 @@ const spawn = ($: Engine, subagentType: string, prompt: string, parentAgentId?: 
     ...(parentAgentId === undefined ? {} : { parentAgentId }),
   })
 
+/** 사용자가 입력한 것처럼 명령·메시지를 보낸다 (엔진이 채우는 값은 고정) */
+const typed = { origin: { kind: 'composer' as const } }
+const runCommand = ($: Engine, command: string, args: string) => $.command.run({ ...typed, command, args, presentation: { isFullscreen: false, columns: 80 } })
+const submit = ($: Engine, text: string) => $.prompt.submit({ ...typed, text, wait: true })
+
 /** 상대 경로가 절대 경로로 바뀌어 오므로, 기록 파일은 프로젝트 안의 경로 끝부분으로 찾는다 (.dev-team/live/x.json → .dev-team/live/x.json) */
 const tail = (path: string) => path.replace(/\\/g, '/').replace(/^.*?\/?((docs|\.dev-team|guides)\/)/, '$1')
 
@@ -29,7 +34,14 @@ const engine = (on: On, seed: Record<string, string> = {}) => {
   const prompts: Record<string, string> = {}
   const files = new Map<string, string>(Object.entries(seed))
   let n = 0
-  on('fs.exists', (_, e) => ({ value: files.has(tail(e.path)) }))
+  // 폴더는 그 아래 파일이 있으면 있는 것으로 본다
+  const under = (dir: string) => [...files.keys()].filter(k => k.startsWith(`${tail(dir)}/`))
+  on('fs.exists', (_, e) => ({ value: files.has(tail(e.path)) || under(e.path).length > 0 }))
+  on('fs.list', (_, e) => ({
+    value: under(e.path).map(k => ({ name: k.slice(tail(e.path).length + 1), kind: 'file' as const, size: files.get(k)!.length, mtimeMs: 0, isLink: false })),
+  }))
+  // 메시지가 모델에 닿는 자리: 플러그인이 붙인 context 를 그대로 돌려준다
+  on('prompt.submit', (_, e) => ({ text: e.text, context: e.context }))
   on('fs.write', (_, e) => {
     files.set(tail(e.path), e.text)
     return { value: undefined }
@@ -84,6 +96,46 @@ test('팀장은 다른 팀 팀원을 부를 수 없다', async ($, on) => {
   await spawn($, 'qa-lead', 'Review.')
   const r = await spawn($, 'client-programmer', 'Code it.', 'a1')
   expect(r.deny).toContain('부를 수 있는 agent')
+})
+
+test('역할 표: 그림은 기본이 Codex, 개발을 Codex 로 바꾸면 개발 팀장 대신 handoff 로 넘기라고 막는다', async ($, on) => {
+  const { files } = engine(on)
+
+  await spawn($, 'content-lead', 'Make art.')
+  expect((await spawn($, 'art-director', 'Draw the boss.', 'a1')).deny).toContain('Codex 담당')
+
+  expect((await spawn($, 'tech-lead', 'Build.')).deny).toBe(undefined)
+  const r = await runCommand($, 'dev-team-roles', 'dev codex')
+  expect(JSON.stringify(r)).toContain('개발 Codex')
+  expect(JSON.parse(files.get('.dev-team/roles.json') ?? '{}')).toEqual({ art: 'codex', dev: 'codex', qa: 'claude' })
+  const blocked = await spawn($, 'tech-lead', 'Build again.')
+  expect(blocked.deny).toContain('create_handoff')
+
+  expect(JSON.stringify(await runCommand($, 'dev-team-roles', 'dev gemini'))).toContain('사용법')
+})
+
+test('handoff: 메인 세션만 만들고, 번호가 이어지며, Codex 쪽 소식은 다음 메시지에 붙는다', async ($, on) => {
+  const { files } = engine(on)
+  const args = { role: 'art', title: '보스 그림', what: '보스 3종', why: 'design.md 4장', done: 'PNG 3장', files: 'assets/boss/' }
+
+  await $.tool.call({ tool: 'mcp__gamestudio__create_handoff', ...args } as never)
+  await $.tool.call({ tool: 'mcp__gamestudio__create_handoff', ...args, title: '배경' } as never)
+  expect(files.get('.dev-team/handoff/claude-001.md')).toContain('- 받는 쪽: codex')
+  expect(files.get('.dev-team/handoff/claude-002.md')).toContain('# claude-002 배경')
+
+  await spawn($, 'tech-lead', 'Build.')
+  const byLead = await $.tool.call({ tool: 'mcp__gamestudio__create_handoff', ...args, agentId: 'a1' } as never)
+  expect(JSON.stringify(byLead)).toContain('메인 세션')
+
+  // Codex 가 끝낸 일과 Codex 가 넘긴 일
+  files.set('.dev-team/handoff/claude-001.md', files.get('.dev-team/handoff/claude-001.md')!.replace('상태: 대기', '상태: 완료'))
+  files.set('.dev-team/handoff/codex-001.md', '# codex-001 체력바 연결\n\n- 보낸 쪽: codex\n- 받는 쪽: claude\n- 역할: dev\n- 상태: 대기\n')
+  const first = await submit($, '다음은?')
+  expect(first.context?.join('\n')).toContain('claude-001')
+  expect(first.context?.join('\n')).toContain('codex-001')
+  // 한 번 알린 것은 다시 알리지 않는다
+  const second = await submit($, '계속')
+  expect(second.context ?? []).toEqual([])
 })
 
 test('검증 문제 기록은 QA 팀장만 쓴다', async ($, on) => {

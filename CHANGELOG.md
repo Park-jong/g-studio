@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0] - 2026-12-14
+### Added
+- Codex 와 협업: Claude 메인 세션과 Codex 메인 세션이 같은 저장소에서 파일로 협업
+  - 역할 표(`.dev-team/roles.json`): 그림·그래픽·디자인 / 개발 / QA 를 Claude 와 Codex 중 누가 맡는지. 기본값 그림 Codex, 개발·QA Claude
+  - `/dev-team-roles` 명령: 역할 표 보기·바꾸기. `/dev-team-status` 와 조직도 패널에 역할 담당 표시
+  - `create_handoff` 도구: 메인 세션이 Codex 에 일을 넘김 (`.dev-team/handoff/claude-NNN.md`)
+  - hook: 역할이 Codex 담당이면 아트 디렉터·개발 팀장·QA 팀장 호출을 막고 handoff 로 넘기라고 안내. Codex 가 넘긴 일과 Codex 가 끝낸 일을 다음 메시지 때 메인 세션에 알림
+  - `/gamestudio:codex-setup` 스킬: Codex 지침 `AGENTS.md`(`guides/codex.md` + 코딩 규칙)와 역할 표를 만듦. scaffold 가 마지막에 실행
+- 역할 표와 handoff 는 git 에서 뺌 (`.dev-team/.gitignore`)
+
+### Changed
+- 커밋은 Claude 와 Codex 가 각자: commit-release 가 Codex 몫(넘긴 일의 파일, Codex 가 만든 파일)을 스테이징하지 않음
+
 ## [0.3.0] - 2026-11-19
 ### Breaking
 - 진입점 스킬 이름을 new-game에서 next로 바꿈 (`/gamestudio:next`). 새 게임 시작과 진행 중인 게임의 다음 단계 안내를 함께 하는데 이름이 "새 게임"만 뜻해서. `/gamestudio:new-game` 대신 `/gamestudio:next`를 씀

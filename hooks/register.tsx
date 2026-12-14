@@ -143,6 +143,8 @@ const today = async ($: EngineInterface) => new Date(await $.clock.now()).toISOS
 const TEMPLATES: [string, string][] = [
   // 세션 현황 파일(.dev-team/live/)은 실행할 때마다 바뀌므로 게임 저장소에 올리지 않는다.
   [`${ROOT}/live/.gitignore`, '*\n'],
+  // 역할 표와 Codex 와 주고받는 일은 두 세션이 계속 바꾸는 작업 상태라 커밋하지 않는다 (서로 같은 파일을 커밋하려다 부딪힘)
+  [`${ROOT}/.gitignore`, 'roles.json\nhandoff/\n'],
   [
     F.guide,
     [
@@ -278,6 +280,8 @@ const org = atom({ plugin: 'gamestudio', key: 'org' } as const, null, { shape: '
  * 그래서 허가는 그 메시지에 대한 응답 동안만 유효하고, 다음 메시지에서 언급이 없으면 사라진다.
  */
 const fablePermit = atom({ plugin: 'gamestudio', key: 'fablePermit' } as const, false, { shape: 'fable-1' })
+/** handoff id → 마지막으로 메인 세션에 알린 상태 */
+const handoffSeen = atom({ plugin: 'gamestudio', key: 'handoffSeen' } as const, {} as Record<string, string>, { shape: 'handoff-seen-1' })
 
 const blank = (task: string, agents: Record<string, string> = {}): Org => ({ task, roles: {}, agents })
 
@@ -438,6 +442,89 @@ const fablePrompt = (request: string) =>
 const userPart = (text: string) => (text.startsWith(ORCH_HEAD) ? (/^작업: (.*)$/m.exec(text)?.[1] ?? '') : text)
 const asksFable = (text: string) => /fable|페이블/i.test(userPart(text))
 
+// ───────────── Codex 협업: 역할 표와 주고받는 일 ─────────────
+// Claude 메인 세션과 Codex 메인 세션이 같은 저장소에서 일한다. 누가 어떤 역할을 맡는지는 역할 표,
+// 서로 넘기는 일은 .dev-team/handoff/ 의 파일(작업 1건 = 파일 1개, 두 세션이 같은 파일을 동시에 쓰지 않게)로 주고받는다.
+
+type Engine = 'claude' | 'codex'
+type RoleKey = 'art' | 'dev' | 'qa'
+const ROLE_KEYS: RoleKey[] = ['art', 'dev', 'qa']
+const ROLE_NAME: Record<RoleKey, string> = { art: '그림·그래픽·디자인', dev: '개발', qa: 'QA' }
+/** 명령에서 받는 다른 이름 */
+const ROLE_ALIAS: Record<string, RoleKey> = { art: 'art', 그림: 'art', 디자인: 'art', 그래픽: 'art', dev: 'dev', 개발: 'dev', qa: 'qa', 검증: 'qa' }
+const ENGINE_NAME: Record<Engine, string> = { claude: 'Claude', codex: 'Codex' }
+/** 역할 표가 없을 때: 그림은 Codex, 개발·QA 는 Claude */
+const DEFAULT_ROLES: Record<RoleKey, Engine> = { art: 'codex', dev: 'claude', qa: 'claude' }
+/** 역할을 Codex 가 맡으면 Claude 쪽에서 부르지 않는 agent */
+const ROLE_AGENT: Record<string, RoleKey> = { 'art-director': 'art', 'tech-lead': 'dev', 'qa-lead': 'qa' }
+const ROLES_FILE = `${ROOT}/roles.json`
+const HANDOFF_DIR = `${ROOT}/handoff`
+const HANDOFF_STATUSES = ['대기', '진행', '완료', '막힘']
+const TOOL_HANDOFF = 'mcp__gamestudio__create_handoff'
+
+const loadRoles = async ($: EngineInterface): Promise<Record<RoleKey, Engine>> => {
+  const roles = { ...DEFAULT_ROLES }
+  try {
+    const data = JSON.parse((await readText($, ROLES_FILE)) ?? '{}') as Record<string, unknown>
+    for (const k of ROLE_KEYS) if (data[k] === 'claude' || data[k] === 'codex') roles[k] = data[k]
+  } catch {
+    // 깨진 파일이면 기본값
+  }
+  return roles
+}
+
+const rolesLine = (roles: Record<RoleKey, Engine>) => ROLE_KEYS.map(k => `${ROLE_NAME[k]} ${ENGINE_NAME[roles[k]]}`).join(' · ')
+
+type Handoff = { id: string; title: string; from: string; to: string; role: string; status: string; path: string }
+
+/** "- 키: 값" 줄과 첫 "# id 제목" 줄을 읽는다. 사람이 고친 파일도 읽을 수 있는 만큼 읽는다 */
+const parseHandoff = (id: string, md: string): Handoff => {
+  const field = (k: string) => new RegExp(`^-\\s*${k}\\s*:\\s*(.*)$`, 'm').exec(md)?.[1]?.trim() ?? ''
+  const head = /^#\s+(.*)$/m.exec(md)?.[1]?.trim() ?? id
+  return {
+    id,
+    title: head.startsWith(id) ? head.slice(id.length).trim() : head,
+    from: field('보낸 쪽').toLowerCase(),
+    to: field('받는 쪽').toLowerCase(),
+    role: field('역할').split(/\s/)[0] ?? '',
+    status: field('상태').split(/\s/)[0] ?? '',
+    path: `${HANDOFF_DIR}/${id}.md`,
+  }
+}
+
+const listHandoffs = async ($: EngineInterface): Promise<Handoff[]> => {
+  try {
+    if (!(await $.fs.exists(HANDOFF_DIR))) return []
+    const names = (await $.fs.list(HANDOFF_DIR)).filter(f => f.kind === 'file' && f.name.endsWith('.md')).map(f => f.name)
+    const out: Handoff[] = []
+    for (const name of names.sort()) {
+      const id = name.slice(0, -3)
+      const md = await readText($, `${HANDOFF_DIR}/${name}`)
+      if (md !== undefined) out.push(parseHandoff(id, md))
+    }
+    return out
+  } catch {
+    return []
+  }
+}
+
+/** 지난번 알린 뒤 바뀐 것: Codex 가 넘긴 새 일, Claude 가 넘긴 일의 완료·막힘. 없으면 undefined */
+const handoffNews = async ($: EngineInterface) => {
+  try {
+    const seen = await read($, handoffSeen)
+    const list = await listHandoffs($)
+    const news = list.filter(h => seen[h.id] !== h.status && ((h.to === 'claude' && h.status === '대기') || (h.from === 'claude' && (h.status === '완료' || h.status === '막힘'))))
+    await update($, handoffSeen, () => Object.fromEntries(list.map(h => [h.id, h.status])))
+    if (news.length === 0) return undefined
+    $.ui.toast(`🔁 Codex 와 주고받는 일 ${news.length}건 새 소식 — /dev-team-status`)
+    return ['[gamestudio] Codex handoff updates (read each file before acting; Codex->Claude items are work for you):', ...news.map(handoffLine)].join('\n')
+  } catch {
+    return undefined
+  }
+}
+
+const handoffLine = (h: Handoff) => `- ${h.id} ${ENGINE_NAME[h.from as Engine] ?? h.from}→${ENGINE_NAME[h.to as Engine] ?? h.to} [${h.status || '?'}] ${h.title} (${h.path})`
+
 // ───────────── /dev-team-status ─────────────
 
 const readText = async ($: EngineInterface, path: string) => {
@@ -495,6 +582,10 @@ const statusReport = async ($: EngineInterface, arg: string) => {
   const current = section(roadmap, '현재 상태')
   out.push('📋 dev-team 현재 작업', '')
   out.push(`■ 맡긴 작업: ${o?.task || '없음'}`)
+  out.push(`■ 역할 담당: ${rolesLine(await loadRoles($))}  (바꾸기: /dev-team-roles)`)
+  const handoffs = (await listHandoffs($)).filter(h => h.status !== '완료')
+  out.push(`■ Codex 와 주고받는 일 (끝나지 않은 것 ${handoffs.length}건)`)
+  out.push(...(handoffs.length ? handoffs.map(handoffLine) : ['- 없음']))
   out.push(...(current.length ? ['■ 현재 상태 (TODO.md)', ...current] : ['■ TODO.md 없음 — /gamestudio:next 또는 /gamestudio:roadmap 으로 만듭니다']))
   out.push('')
 
@@ -535,6 +626,33 @@ export const register: Register = on => {
       name: 'dev-team-status',
       description: '지금 맡긴 작업, 진행 중인 역할, 팀별 할 일, 열린 타 팀 요청을 보여 줍니다 (팀 이름을 주면 그 팀 상세)',
       argumentHint: '[design|tech|content|qa]',
+    })
+    await $.command.register({
+      name: 'dev-team-roles',
+      description: '역할 표: 그림·그래픽·디자인 / 개발 / QA 를 Claude 와 Codex 중 누가 맡는지 보고 바꿉니다',
+      argumentHint: '[art|dev|qa claude|codex]',
+    })
+    await $.tool.register({
+      name: 'create_handoff',
+      description: [
+        'Codex 메인 세션에 일을 넘긴다. .dev-team/handoff/claude-NNN.md 를 만들고, Codex 는 그 파일을 보고 일한 뒤 상태와 결과를 같은 파일에 적는다.',
+        '메인 세션(총괄 디렉터) 전용. 역할 표(.dev-team/roles.json)에서 Codex 가 맡은 역할(art·dev·qa)의 일은 팀장 대신 이 도구로 넘긴다.',
+        'files 에는 Codex 가 바꿔도 되는 파일·폴더를 적는다. 같은 파일을 두 세션이 동시에 고치지 않게 하는 약속이다.',
+      ].join('\n'),
+      inputSchema: {
+        type: 'object',
+        properties: {
+          role: { type: 'string', enum: ROLE_KEYS, description: 'art(그림·그래픽·디자인) / dev(개발) / qa(QA)' },
+          title: { type: 'string', description: '한 줄 제목 (한국어)' },
+          what: { type: 'string', description: '무엇을 만들거나 바꿀지 (한국어)' },
+          why: { type: 'string', description: '목적과 근거: design.md 장, TODO 항목, 사용자 요청 (한국어)' },
+          done: { type: 'string', description: '완료 조건 (한국어)' },
+          files: { type: 'string', description: 'Codex 가 바꿔도 되는 파일·폴더, 쉼표로 구분' },
+          notes: { type: 'string', description: '참고 문서, 명세, 사전 검토 위험 (선택)' },
+        },
+        required: ['role', 'title', 'what', 'why', 'done', 'files'],
+      },
+      isDeferred: false,
     })
     await $.command.register({
       name: 'dev-team-fable',
@@ -613,6 +731,67 @@ export const register: Register = on => {
     return { text: await statusReport($, e.args.trim()) }
   })
 
+  on('command.run', { command: 'dev-team-roles' }, async ($, e) => {
+    const [rawRole = '', rawEngine = ''] = e.args.trim().toLowerCase().split(/\s+/)
+    const roles = await loadRoles($)
+    if (rawRole === '') {
+      return { text: `역할 담당: ${rolesLine(roles)}\n바꾸기: /dev-team-roles <art|dev|qa> <claude|codex>  (기록: ${ROLES_FILE})` }
+    }
+    const role = ROLE_ALIAS[rawRole]
+    if (role === undefined || (rawEngine !== 'claude' && rawEngine !== 'codex')) {
+      return { text: '사용법: /dev-team-roles <art|dev|qa> <claude|codex>  예) /dev-team-roles dev codex' }
+    }
+    const next = { ...roles, [role]: rawEngine as Engine }
+    await ensureScaffold($)
+    await $.fs.write(ROLES_FILE, `${JSON.stringify(next, null, 2)}\n`)
+    $.ui.toast(`🔀 ${ROLE_NAME[role]}: ${ENGINE_NAME[roles[role]]} → ${ENGINE_NAME[next[role]]}`)
+    return { text: `역할 담당을 바꿨습니다: ${rolesLine(next)}` }
+  })
+
+  on('tool.call', { tool: /^mcp__gamestudio__create_handoff$/ }, async ($, e) => {
+    if (e.agentId !== undefined) {
+      return { deny: 'gamestudio: Codex 에 일을 넘기는 것은 총괄 디렉터(메인 세션)만 합니다. 보고서에 넘길 일을 적어 올리세요.' }
+    }
+    const a = e as unknown as Record<string, unknown>
+    const str = (k: string) => (typeof a[k] === 'string' ? (a[k] as string).trim() : '')
+    const role = str('role') as RoleKey
+    if (!ROLE_KEYS.includes(role)) return { deny: `role 은 ${ROLE_KEYS.join('/')} 중 하나입니다.` }
+    const missing = ['title', 'what', 'why', 'done', 'files'].filter(k => str(k) === '')
+    if (missing.length) return { deny: `비울 수 없습니다: ${missing.join(', ')}` }
+
+    await ensureScaffold($)
+    const mine = (await listHandoffs($)).map(h => /^claude-(\d+)$/.exec(h.id)?.[1]).filter(Boolean).map(Number)
+    const id = `claude-${String(Math.max(0, ...mine) + 1).padStart(3, '0')}`
+    const text = [
+      `# ${id} ${str('title')}`,
+      '',
+      '- 보낸 쪽: claude',
+      '- 받는 쪽: codex',
+      `- 역할: ${role} (${ROLE_NAME[role]})`,
+      '- 상태: 대기',
+      `- 만든 날: ${await today($)}`,
+      `- 바꿔도 되는 파일: ${str('files')}`,
+      '',
+      '## 무엇',
+      str('what'),
+      '',
+      '## 왜',
+      str('why'),
+      '',
+      '## 완료 조건',
+      str('done'),
+      ...(str('notes') ? ['', '## 참고', str('notes')] : []),
+      '',
+      '## 결과',
+      '(받는 쪽이 채운다: 한 일, 바꾼 파일, 확인한 것, 남은 문제. 시작하면 상태를 진행, 끝나면 완료 또는 막힘으로 바꾼다)',
+      '',
+    ].join('\n')
+    await $.fs.write(`${HANDOFF_DIR}/${id}.md`, text)
+    await update($, handoffSeen, seen => ({ ...seen, [id]: '대기' }))
+    $.ui.toast(`📤 ${id} Codex 에 넘김: ${str('title')}`)
+    return { result: `${id} 를 만들었습니다: ${HANDOFF_DIR}/${id}.md. 사용자에게 Codex 세션에서 이 일을 확인하게 해 달라고 알리세요 (control_room 의 "Codex에 전달" 버튼으로도 됩니다).` }
+  }).catch(() => ({ deny: 'gamestudio: handoff 파일을 만드는 중 오류가 났습니다.' }))
+
   on('command.run', { command: 'dev-team-fable' }, async ($, e) => {
     const request = e.args.trim()
     if (request === '') {
@@ -625,10 +804,11 @@ export const register: Register = on => {
     return { text: `Fable 3D 모델러에게 작업을 맡깁니다: ${request}` }
   })
 
-  // ── Fable 호출 허가: 사용자 메시지마다 다시 정한다 ──
+  // ── 사용자 메시지마다: Fable 호출 허가를 다시 정하고, Codex 쪽 소식(넘어온 일, 끝난 일)을 메인 세션에 알린다 ──
   on('prompt.submit', async ($, e, next) => {
     await update($, fablePermit, () => asksFable(e.text))
-    return next(e)
+    const note = await handoffNews($)
+    return next(note ? { ...e, context: [...(e.context ?? []), note] } : e)
   }).catch(($, e, next) => next(e))
 
   // ── 타 팀 요청: 메인 세션만 기록 ──
@@ -761,6 +941,16 @@ export const register: Register = on => {
       }
     }
 
+    const roleKey = ROLE_AGENT[role]
+    if (roleKey !== undefined && (await loadRoles($))[roleKey] === 'codex') {
+      return {
+        deny:
+          `gamestudio 역할 표: ${ROLE_NAME[roleKey]}은(는) 지금 Codex 담당입니다 (${ROLES_FILE}). ` +
+          (parent === 'main'
+            ? `${LABEL[role]} 대신 create_handoff 도구로 Codex 에 넘기세요. Claude 가 맡게 하려면 사용자가 /dev-team-roles ${roleKey} claude 로 바꿉니다.`
+            : `${LABEL[role]}을(를) 부르지 말고, Codex 에 넘길 일을 보고서에 적어 총괄 디렉터에게 올리세요.`),
+      }
+    }
     if (!(CALLABLE[parent] ?? []).includes(role)) {
       const allowed = (CALLABLE[parent] ?? []).map(r => `gamestudio:${r}`).join(', ')
       return {
@@ -935,6 +1125,8 @@ export const register: Register = on => {
       <Box flexDirection="column">
         <Text bold>작업</Text>
         <Text dimColor={!o?.task}>{o?.task || '맡긴 작업 없음 — /dev-team <작업 내용>'}</Text>
+        <Text> </Text>
+        <Text>역할 담당: {rolesLine(await loadRoles($))}</Text>
         <Text> </Text>
         <Text bold>조직도</Text>
         {rows}

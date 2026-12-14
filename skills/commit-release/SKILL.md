@@ -43,7 +43,7 @@ allowed-tools: Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git t
 
 5. **반영 및 커밋** — 승인되면:
    1. version 스킬의 절차 5로 버전 파일과 `CHANGELOG.md`를 갱신한다.
-   2. 확인받은 파일만 `git add <파일...>`로 스테이징한다 (`git add -A`, `git add .` 사용 금지). 경고 대상 파일(`.claude/settings.local.json`, `.env` 등 비밀 값, `node_modules/`, 빌드 산출물, 로그)은 제외한다.
+   2. 확인받은 파일만 `git add <파일...>`로 스테이징한다 (`git add -A`, `git add .` 사용 금지). **Codex 와 각자 커밋한다**: Codex 에 넘긴 일(`.dev-team/handoff/claude-*.md` 중 진행·완료)의 "바꿔도 되는 파일"과 Codex 가 만든 파일은 Claude 가 커밋하지 않는다. 섞여 있으면 확인 화면에서 Codex 몫이라고 표시하고 뺀다. 경고 대상 파일(`.claude/settings.local.json`, `.env` 등 비밀 값, `node_modules/`, 빌드 산출물, 로그)은 제외한다.
    3. 확인받은 메시지 그대로 `git commit`한다. 여러 줄 메시지는 heredoc 또는 `-F`로 전달한다.
    4. pre-commit 훅이 실패하면 `--no-verify`로 우회하지 말고, 실패 내용을 보여주고 멈춘다 (push도 하지 않는다).
 
