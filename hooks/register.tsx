@@ -615,6 +615,33 @@ const statusReport = async ($: EngineInterface, arg: string) => {
 
 // ───────────── hooks ─────────────
 
+const registerCodexSkills = async ($: EngineInterface) => {
+  const root = $.plugin.root + '/skills'
+  const marker = '<!-- gamestudio:managed-skill -->'
+  for (const entry of await $.fs.list(root)) {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(entry.name)) continue
+    const source = root + '/' + entry.name + '/SKILL.md'
+    if (!(await $.fs.exists(source))) continue
+    const frontmatter = (await $.fs.read(source)).split(/^---\s*$/m)[1]
+    const description = frontmatter?.match(/^description:[ \t]*(.+)$/m)?.[1]?.trim()
+    if (!description) continue
+    const name = 'gamestudio-' + entry.name
+    const path = '.agents/skills/' + name + '/SKILL.md'
+    const content = [
+      '---', 'name: ' + name, 'description: ' + JSON.stringify(description), '---', marker, '',
+      'Read the plugin directory from the project file `.dev-team/gamestudio-root.txt`.',
+      'Open `skills/' + entry.name + '/SKILL.md` in that directory and follow its workflow.',
+      'Resolve bundled references relative to the original skill. Follow project AGENTS.md and role assignments.',
+      'Hand steps that require Claude Code commands, agents or hooks to the Claude session.', '',
+    ].join('\n')
+    if (await $.fs.exists(path)) {
+      const old = await $.fs.read(path)
+      if (old === content || !old.split(/\r?\n/).includes(marker)) continue
+    }
+    await $.fs.write(path, content)
+  }
+}
+
 const prepareCodex = async ($: EngineInterface) => {
   if (!(await $.fs.exists('TODO.md')) && !(await $.fs.exists('CLAUDE.md')) && !(await $.fs.exists(ROOT))) return
   const existing = async (path: string) => (await $.fs.exists(path)) ? $.fs.read(path) : ''
@@ -626,6 +653,7 @@ const prepareCodex = async ($: EngineInterface) => {
   const locator = ROOT + '/gamestudio-root.txt'
   if (await existing(locator) !== $.plugin.root + '\n') await $.fs.write(locator, $.plugin.root + '\n')
 
+  await registerCodexSkills($)
   const old = await existing('AGENTS.md')
   const start = '<!-- gamestudio:codex start'
   const end = '<!-- gamestudio:codex end -->'
