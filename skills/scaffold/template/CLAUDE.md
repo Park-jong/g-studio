@@ -35,7 +35,7 @@ src/skins/         스킨 등록부·선택·CharacterView (외형은 수치와 
 src/session.ts     씬이 함께 쓰는 서비스 (저장, RNG, 스킨 선택)
 public/assets/     이미지·사운드 (url은 상대 경로 'assets/...')
 prototype/         초기 프로토타입 (보존, 수정하지 않음)
-docs/verification-issues.md  검증 문제 기록 (dev-cycle이 만들고 QA 팀장만 수정)
+docs/verification-issues.md  검증 문제 기록 (역할표의 QA 담당이 생성·수정)
 ```
 
 ## 확인용 URL
@@ -71,4 +71,4 @@ docs/verification-issues.md  검증 문제 기록 (dev-cycle이 만들고 QA 팀
 - 수치는 `src/data/`에 두고 `docs/numbers.md`와 일치시킨다. 씬은 입력·표시만, 캐릭터 표시는 `CharacterView`(스킨)로 한다.
 - 확인용 URL 파라미터를 새로 만들면 `src/core/debugParams.ts`와 이 파일의 "확인용 URL"에 함께 적는다.
 - 저장 데이터에 필드를 추가할 때 버전을 올리지 말고 sanitize에서 기본값을 채운다 (진행도 초기화 방지).
-- 커밋은 요청이 있을 때 `/gamestudio:commit-release`로 한다. 확인 화면에서 `커밋 후 push`를 고르면 push(=GitHub Pages 배포)와 Actions 결과 확인까지 한다.
+- Claude와 Codex는 커밋 요청을 받으면 각자 작업분을 commit-release 절차로 커밋한다. push는 명시적으로 요청받으면 진행하고 배포 결과를 확인한다.

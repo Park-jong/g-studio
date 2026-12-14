@@ -138,8 +138,8 @@ test('handoff: 메인 세션만 만들고, 번호가 이어지며, Codex 쪽 소
   expect(second.context ?? []).toEqual([])
 })
 
-test('검증 문제 기록은 QA 팀장만 쓴다', async ($, on) => {
-  engine(on)
+test('검증 문제 기록은 현재 QA 담당만 쓴다', async ($, on) => {
+  const { files } = engine(on)
 
   await spawn($, 'qa-lead', 'Verify.')
   await spawn($, 'tech-lead', 'Build.')
@@ -150,7 +150,10 @@ test('검증 문제 기록은 QA 팀장만 쓴다', async ($, on) => {
   expect(JSON.stringify(byProgrammer)).toContain('QA 팀장만')
 
   const byQa = await $.tool.call({ tool: 'Write', file_path: path, content: 'x', agentId: 'a1' })
-  expect(JSON.stringify(byQa)).not.toContain('QA 팀장만')
+  expect(JSON.stringify(byQa)).toContain('written')
+  files.set('.dev-team/roles.json', JSON.stringify({ qa: 'codex' }))
+  const switched = await $.tool.call({ tool: 'Write', file_path: path, content: 'x', agentId: 'a1' })
+  expect(JSON.stringify(switched)).toContain('Codex QA 담당')
 })
 
 test('조직 현황이 .dev-team/live/<세션>.json 에 남는다', async ($, on) => {

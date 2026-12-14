@@ -17,7 +17,7 @@
 | 4. 게임 설정 | `/gamestudio:game-spec` | `docs/design.md` 3장~, `docs/numbers.md` |
 | 5. 단계 계획 | `/gamestudio:roadmap` | `TODO.md` (전체 로드맵) |
 | 6. 개발 | `/gamestudio:dev-cycle` | 개발 팀 구현 → QA 팀 검증·피드백 (최대 3사이클) |
-| 커밋 | `/gamestudio:commit-release`, `/gamestudio:commit`, `/gamestudio:version` | 버전·CHANGELOG·커밋, 확인 화면에서 고르면 push(=배포)와 Actions 결과 확인 |
+| 커밋 | `/gamestudio:commit-release`, `/gamestudio:commit`, `/gamestudio:version` | 버전·CHANGELOG·커밋, push를 요청하면 push(=배포)와 Actions 결과 확인 |
 | 8. 스킨 확장 | `/gamestudio:skin-system` | `docs/skins.md`, `docs/art/`, 스킨 등록·선택·이미지 적용 |
 
 사용자와 정해야 하는 결정(장르, 콘셉트, 규칙, 수치)은 메인 세션이 스킬로 직접 묻습니다. 팀장과 팀원은 백그라운드로 일해서 사용자에게 물을 수 없기 때문입니다.
@@ -94,7 +94,7 @@ Claude 메인 세션과 **Codex 메인 세션**이 같은 게임 저장소에서
 
 기획 쪽에서는 밸런스 기획이 계산표로 근거를 남기고, **시뮬레이션은 사용자가 요청했을 때만** 돌립니다(예전 실행에서 기획 시간의 대부분이 시뮬레이션이었음).
 
-**검증 문제 기록**(`docs/verification-issues.md`): 검증에서 나온 문제를 재발 방지 규칙으로 모읍니다. 같은 근본 원인은 하나로 합치고 횟수를 올리며, 2회 `⚠️`, 3회 이상 `🚨`(맨 위 "반드시 지킬 규칙")로 강조합니다. QA 팀장만 쓸 수 있습니다(hook이 강제).
+**검증 문제 기록**(`docs/verification-issues.md`): 검증에서 나온 문제를 재발 방지 규칙으로 모읍니다. 같은 근본 원인은 하나로 합치고 횟수를 올리며, 2회 `⚠️`, 3회 이상 `🚨`(맨 위 "반드시 지킬 규칙")로 강조합니다. 역할표의 QA 담당이 만들고 고칩니다. Claude의 Edit·Write 훅은 `qa=claude`일 때 QA 팀장에게만 쓰기를 허용합니다.
 
 ## 기록
 
@@ -128,7 +128,7 @@ hook은 조직 상태가 바뀔 때마다 `.dev-team/live/<세션 id>.json`에�
 
 ## 커밋
 
-`/gamestudio:commit-release`가 유일한 커밋 경로입니다: 버전 판단 → 메시지 생성 → **사용자 확인** → 버전 파일·CHANGELOG 갱신과 커밋 → (고르면) push와 배포 확인. 메시지 형식은 `/gamestudio:commit` 규칙입니다.
+Claude와 Codex 모두 커밋 요청을 받으면 각자 작업한 파일을 commit-release 절차로 커밋합니다. push는 별도로 요청받은 경우에 진행합니다. 메시지 형식은 `/gamestudio:commit` 규칙입니다.
 
 ```
 ✨ feat: 한글 제목

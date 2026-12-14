@@ -54,10 +54,10 @@ Only the receiver changes `상태` after the file is created; the sender only re
 ## By role
 - **art**: Follow the art spec of the task (`docs/art/`, `docs/skins.md`, the handoff). Put finished images in the project's asset folder named in the spec (in the Phaser template, `public/assets/...` as the skin docs say), with the file names and sizes the spec gives. Keep the style consistent with existing assets. In the result, list every file you produced and anything in the spec you could not meet.
 - **dev**: Follow the coding rules below. Run the project's checks (`npm run typecheck`, `npm test`, `npm run build` in the Phaser template) and report their real output.
-- **qa**: Judge against the task's What, Why and done criteria. Run the checks, read the diff, and check recurrence of the `🚨`/`⚠️` entries in `docs/verification-issues.md`. Record new problems in that file following the rules at its top (merge entries with the same root cause). Write it only while `qa` is set to `codex`.
+- **qa**: Judge against the task's What, Why and done criteria. Run the checks, read the diff, and check recurrence of the `🚨`/`⚠️` entries in `docs/verification-issues.md`. Record new problems in that file following the rules at its top (merge entries with the same root cause). Check `.dev-team/roles.json` before each write. Create the file from `skills/dev-cycle/verification-issues-template.md` if missing while acting as QA.
 
 ## Commits
-Each session commits its own work.
+When asked to commit, either main session may commit its own completed work using the shared commit-release workflow. An explicit request is sufficient unless the project requires a separate confirmation.
 - Commit only files you changed for your own tasks, with explicit paths: `git add <files>`. Never `git add -A` or `git add .`; the other session may have uncommitted work in the same tree.
 - Do not commit files listed in a handoff that belongs to Claude, and do not commit while the user says the Claude session is committing.
 - Follow the commit message and version rules in `CLAUDE.md` and `CHANGELOG.md`. Push only when the user asks.

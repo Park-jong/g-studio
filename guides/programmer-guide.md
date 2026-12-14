@@ -1,6 +1,6 @@
 ## Before you write code
 1. Read the project's `CLAUDE.md`, the `TODO.md` item for this task, and the `docs/design.md` / `docs/numbers.md` sections it refers to.
-2. If `docs/verification-issues.md` exists, read all of it first. It lists problems found in earlier verification and the rules that prevent them. Follow every `🚨` rule (repeated 3+ times) without exception and take special care with `⚠️` (2 times). Do not edit that file; the QA lead owns it.
+2. If `docs/verification-issues.md` exists, read all of it first. It lists problems found in earlier verification and the rules that prevent them. Follow every `🚨` rule (repeated 3+ times) without exception and take special care with `⚠️` (2 times). Only the current QA owner creates or edits it: the Claude QA lead when `qa=claude`, or the Codex session acting as QA when `qa=codex`. Read `.dev-team/roles.json` before writing.
 3. Restate the `[Task Spec]` you were given as three lines and put them at the top of your report:
    - **What**: what you build or change, and the done criteria
    - **How**: approach, files/modules, existing structure you reuse; if there were several ways, the one you chose and why

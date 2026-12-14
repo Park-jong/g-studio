@@ -67,9 +67,7 @@ const CALLABLE: Record<string, string[]> = {
 /** 프로그래머 지침(작업 규칙·코딩 규칙)과 검증 문제 기록 안내를 프롬프트에 붙이는 역할 */
 const PROGRAMMERS = TEAMS.find(t => t.key === 'tech')!.members
 const GUIDED = [...PROGRAMMERS, 'code-reviewer']
-/** 검증 문제 기록. QA 팀장만 쓴다 (메인 세션은 템플릿으로 만들 때만) */
 const ISSUES_FILE = 'docs/verification-issues.md'
-const ISSUES_WRITERS = ['main', 'qa-lead']
 const MAX_CRITICAL_CHARS = 4000
 
 /**
@@ -351,9 +349,9 @@ const guardWrite = async ($: EngineInterface, agentId: string | undefined, fileP
   if (rel !== null && (rel === 'requests.json' || rel === 'requests.md' || /^teams\/[^/]+\/inbox\.md$/.test(rel))) {
     return `gamestudio: ${ROOT}/${rel} 는 자동 생성 파일입니다. 요청은 route_request / update_request 도구로만 바꿉니다.`
   }
-  // 검증 문제 기록은 QA 팀장만 쓴다. 조직 밖 agent 는 건드리지 않는다.
   if (norm === ISSUES_FILE || norm.endsWith(`/${ISSUES_FILE}`)) {
-    return role === undefined || ISSUES_WRITERS.includes(role)
+    if ((await loadRoles($)).qa === 'codex') return `gamestudio: ${ISSUES_FILE} 는 현재 Codex QA 담당입니다. handoff로 넘기세요.`
+    return role === 'qa-lead'
       ? undefined
       : `gamestudio: ${ISSUES_FILE} 는 QA 팀장만 고칩니다. 문제와 예방 규칙은 보고서에 적어 올리세요.`
   }

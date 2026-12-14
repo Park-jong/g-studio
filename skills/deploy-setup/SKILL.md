@@ -44,7 +44,7 @@ description: gamestudio 7단계. GitHub 저장소와 GitHub Pages 자동 배포(
 
 배포 설정이 끝난 뒤에는 단계가 끝날 때마다 아래 순서다. 이 스킬을 다시 부를 필요는 없다.
 
-1. dev-cycle 통과 → 2. `/gamestudio:commit-release` (버전 MINOR 올림) → 확인 화면에서 **`커밋 후 push`** 선택 → commit-release가 push하고 Actions 배포 결과(성공/실패, 배포 주소)까지 확인 → `TODO.md` 완료 표에 버전·커밋 기록
+1. dev-cycle 통과 → 2. `/gamestudio:commit-release` (버전 MINOR 올림) → 커밋과 push 요청 → commit-release가 push하고 Actions 배포 결과(성공/실패, 배포 주소)까지 확인 → `TODO.md` 완료 표에 버전·커밋 기록
 
 ## 배포 상태 확인 요청일 때
 
