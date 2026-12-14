@@ -81,7 +81,7 @@ Claude 메인 세션과 **Codex 메인 세션**이 같은 게임 저장소에서
 - **Codex → Claude**: Codex 가 `codex-NNN.md` 를 만들면, 다음 메시지 때 hook 이 메인 세션에 알립니다 (Claude 가 넘긴 일이 끝나거나 막혀도 알림). `/dev-team-status` 에도 나옵니다.
 - **깨우기**: 두 세션은 따로 돌아서, 상대에게 일이 넘어가면 그 세션에 말을 걸어야 합니다. control_room 에서 Codex 를 터미널로 띄우면 "Codex에 전달" / "Claude에 전달" 버튼으로 한 번에 보냅니다.
 - **커밋은 각자**: 자기가 바꾼 파일만 `git add <파일>` 로 커밋합니다. 역할 표와 handoff 는 작업 상태라 git 에서 뺍니다 (`.dev-team/.gitignore`).
-- **준비**: 게임 폴더에서 `/gamestudio:codex-setup` (새 게임은 scaffold 가 실행). Codex 명령줄 도구가 있으면 control_room 에서 Codex 세션을 띄울 수 있습니다: `npm install -g @openai/codex`.
+- **준비**: 플러그인을 설치하고 게임 폴더에서 Claude 세션을 시작하면 자동 설정됩니다 (`TODO.md`, `CLAUDE.md`, `.dev-team/` 중 하나가 있는 프로젝트). 같은 폴더에서 새 Codex 세션을 열고 “gamestudio roadmap으로 계획 짜줘”처럼 요청하세요. Codex 명령줄 도구가 있으면 control_room 에서 Codex 세션을 띄울 수 있습니다: `npm install -g @openai/codex`.
 
 ## 코드 작업 (dev-cycle)
 

@@ -615,6 +615,31 @@ const statusReport = async ($: EngineInterface, arg: string) => {
 
 // ───────────── hooks ─────────────
 
+const prepareCodex = async ($: EngineInterface) => {
+  if (!(await $.fs.exists('TODO.md')) && !(await $.fs.exists('CLAUDE.md')) && !(await $.fs.exists(ROOT))) return
+  const existing = async (path: string) => (await $.fs.exists(path)) ? $.fs.read(path) : ''
+  const ignorePath = ROOT + '/.gitignore'
+  const ignored = await existing(ignorePath)
+  const missing = ['roles.json', 'handoff/', 'gamestudio-root.txt'].filter(rule => !ignored.split(/\r?\n/).includes(rule))
+  if (missing.length) await $.fs.write(ignorePath, ignored + (ignored && !ignored.endsWith('\n') ? '\n' : '') + missing.join('\n') + '\n')
+  if (!(await $.fs.exists(ROLES_FILE))) await $.fs.write(ROLES_FILE, JSON.stringify(DEFAULT_ROLES, null, 2) + '\n')
+  const locator = ROOT + '/gamestudio-root.txt'
+  if (await existing(locator) !== $.plugin.root + '\n') await $.fs.write(locator, $.plugin.root + '\n')
+
+  const old = await existing('AGENTS.md')
+  const start = '<!-- gamestudio:codex start'
+  const end = '<!-- gamestudio:codex end -->'
+  const first = old.indexOf(start)
+  const last = old.indexOf(end)
+  // 표시가 깨졌다면 사용자 지침의 경계를 알 수 없다.
+  if ((first < 0) !== (last < 0) || last < first || old.lastIndexOf(start) !== first || old.lastIndexOf(end) !== last) return
+  const guide = await $.fs.read($.plugin.root + '/guides/codex.md')
+  const coding = await $.fs.read($.plugin.root + '/guides/programmer-guide.md')
+  const block = [start + ' (gamestudio codex-setup 이 만듦. 이 블록은 다시 실행하면 덮어씀) -->', guide.trimEnd(), '## Coding rules (gamestudio programmer guide)', coding.trimEnd(), end].join('\n\n')
+  const updated = first < 0 ? old + (old ? '\n\n' : '') + block + '\n' : old.slice(0, first) + block + old.slice(last + end.length)
+  if (old !== updated) await $.fs.write('AGENTS.md', updated)
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -704,6 +729,8 @@ export const register: Register = on => {
       isDeferred: false,
     })
 
+    // Codex 준비가 실패해도(파일 잠김 등) 세션 시작의 나머지는 진행한다
+    await prepareCodex($).catch(() => {})
     await update($, requests, () => [])
     const list = await loadReqs($)
     await update($, requests, () => list)

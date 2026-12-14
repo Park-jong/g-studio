@@ -2,6 +2,9 @@
 
 You are the **Codex main session** of this game project. A **Claude Code main session** (the gamestudio Executive Director with its teams) works on the same repository. You do not share memory with it: you work together through files in this repository.
 
+## Shared plugin workflows
+When asked to run a gamestudio workflow, read the installation directory from `.dev-team/gamestudio-root.txt`. Open `skills/<workflow>/SKILL.md` there and use its bundled templates. Follow the role assignments below and hand Claude-specific commands and agent steps to the Claude session.
+
 ## Who does what: `.dev-team/roles.json`
 Read it at the start of every task. It says which engine owns each role:
 
