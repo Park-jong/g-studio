@@ -45,6 +45,28 @@ One task is one file. Never edit a handoff file while the other session is the o
 
 Only the receiver changes `상태` after the file is created; the sender only reads it.
 
+## Parallel items (two branches)
+Claude and Codex can build different `TODO.md` items at the same time. One folder can have only one branch checked out, so the side that builds an item for the other works in its own git worktree under `.dev-team/worktrees/` (git-ignored).
+- The owner of `dev` in `.dev-team/roles.json` is the **integrator**: it works in the main game folder on `main` and merges finished items.
+- **An item handed to you** (`받는 쪽: codex` with `작업 항목`, `브랜치`, `작업 폴더`):
+  1. Set `상태: 진행`. Create the folder from `main`: `git worktree add <작업 폴더> -b <브랜치> main`.
+  2. Do all edits and checks in that folder (run `npm install` first in a new folder). Change only the files in `바꿔도 되는 파일`.
+  3. When done, commit on that branch only (`git -C <folder> add <files>`, `git -C <folder> commit`). These commits are part of finishing the item; they stay local and are never pushed.
+  4. Fill `## 결과` with the branch, the last commit and the check results, and set `상태: 완료`. The integrator merges.
+- **Give an item to Claude** (when `dev` is codex): create `codex-NNN.md` as above with `- 역할: dev (개발)` plus these lines, and choose items whose files do not overlap with your own work:
+  ```markdown
+  - 작업 항목: <id>
+  - 브랜치: claude/<id>
+  - 작업 폴더: .dev-team/worktrees/claude-<id>
+  ```
+- **Merge a finished item** (you are the integrator). Merging creates a commit on `main`, so show what will be merged and merge when the user says so:
+  1. Make sure your own uncommitted work does not touch the files the branch changed (`git diff --name-only main...<branch>`).
+  2. `git merge --no-ff <branch>`; resolve conflicts keeping the intent of both sides; ask the user when unsure.
+  3. Run the project's checks. If they fail, fix them or hand the fix back on the same branch.
+  4. `git worktree remove <작업 폴더>` and `git branch -d <branch>`.
+  5. Mark the item done in `TODO.md`, bump the version and `CHANGELOG.md`, and add "main 에 합침: <merge commit>" to the handoff's `## 결과`.
+- On an item branch, never bump the version or edit `CHANGELOG.md` or `TODO.md`. Never merge, rebase or delete the other side's branch while its handoff is `대기` or `진행`.
+
 ## Project rules
 - `CLAUDE.md` holds this project's rules (structure, commands, conventions). They apply to you too. Read it first.
 - `TODO.md` is the master roadmap and current state. Read it; change it only for work you own, and say what you changed in the handoff result.

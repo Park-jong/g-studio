@@ -142,7 +142,7 @@ const TEMPLATES: [string, string][] = [
   // 세션 현황 파일(.dev-team/live/)은 실행할 때마다 바뀌므로 게임 저장소에 올리지 않는다.
   [`${ROOT}/live/.gitignore`, '*\n'],
   // 역할 표와 Codex 와 주고받는 일은 두 세션이 계속 바꾸는 작업 상태라 커밋하지 않는다 (서로 같은 파일을 커밋하려다 부딪힘)
-  [`${ROOT}/.gitignore`, 'roles.json\nhandoff/\n'],
+  [`${ROOT}/.gitignore`, 'roles.json\nhandoff/\nworktrees/\n'],
   [
     F.guide,
     [
@@ -343,7 +343,9 @@ const refreshStatus = async ($: EngineInterface) => {
 const guardWrite = async ($: EngineInterface, agentId: string | undefined, filePath: string) => {
   const norm = filePath.replace(/\\/g, '/')
   const at = norm.indexOf(`/${ROOT}/`)
-  const rel = at >= 0 ? norm.slice(at + ROOT.length + 2) : norm.startsWith(`${ROOT}/`) ? norm.slice(ROOT.length + 1) : null
+  const relRaw = at >= 0 ? norm.slice(at + ROOT.length + 2) : norm.startsWith(`${ROOT}/`) ? norm.slice(ROOT.length + 1) : null
+  // 작업 폴더(git worktree) 안은 .dev-team 기록이 아니라 프로젝트 파일이다
+  const rel = relRaw?.startsWith('worktrees/') ? null : relRaw
   const role = await callerRole($, agentId)
 
   if (rel !== null && (rel === 'requests.json' || rel === 'requests.md' || /^teams\/[^/]+\/inbox\.md$/.test(rel))) {
@@ -473,7 +475,12 @@ const loadRoles = async ($: EngineInterface): Promise<Record<RoleKey, Engine>> =
 
 const rolesLine = (roles: Record<RoleKey, Engine>) => ROLE_KEYS.map(k => `${ROLE_NAME[k]} ${ENGINE_NAME[roles[k]]}`).join(' · ')
 
-type Handoff = { id: string; title: string; from: string; to: string; role: string; status: string; path: string }
+type Handoff = { id: string; title: string; from: string; to: string; role: string; status: string; path: string; item: string; branch: string; folder: string }
+
+/** 다른 쪽이 TODO.md 작업 항목 하나를 따로 만들 때 쓰는 브랜치와 작업 폴더(git worktree, git 제외) */
+const WORKTREE_DIR = `${ROOT}/worktrees`
+const ITEM_ID = /^[A-Za-z0-9][\w.-]{0,30}$/
+const itemBranch = (engine: Engine, item: string) => ({ branch: `${engine}/${item}`, folder: `${WORKTREE_DIR}/${engine}-${item}` })
 
 /** "- 키: 값" 줄과 첫 "# id 제목" 줄을 읽는다. 사람이 고친 파일도 읽을 수 있는 만큼 읽는다 */
 const parseHandoff = (id: string, md: string): Handoff => {
@@ -487,6 +494,9 @@ const parseHandoff = (id: string, md: string): Handoff => {
     role: field('역할').split(/\s/)[0] ?? '',
     status: field('상태').split(/\s/)[0] ?? '',
     path: `${HANDOFF_DIR}/${id}.md`,
+    item: field('작업 항목'),
+    branch: field('브랜치'),
+    folder: field('작업 폴더'),
   }
 }
 
@@ -521,7 +531,8 @@ const handoffNews = async ($: EngineInterface) => {
   }
 }
 
-const handoffLine = (h: Handoff) => `- ${h.id} ${ENGINE_NAME[h.from as Engine] ?? h.from}→${ENGINE_NAME[h.to as Engine] ?? h.to} [${h.status || '?'}] ${h.title} (${h.path})`
+const handoffLine = (h: Handoff) =>
+  `- ${h.id} ${ENGINE_NAME[h.from as Engine] ?? h.from}→${ENGINE_NAME[h.to as Engine] ?? h.to} [${h.status || '?'}] ${h.title}${h.item ? ` · 항목 ${h.item}, 브랜치 ${h.branch}, 작업 폴더 ${h.folder}` : ''} (${h.path})`
 
 // ───────────── /dev-team-status ─────────────
 
@@ -645,7 +656,7 @@ const prepareCodex = async ($: EngineInterface) => {
   const existing = async (path: string) => (await $.fs.exists(path)) ? $.fs.read(path) : ''
   const ignorePath = ROOT + '/.gitignore'
   const ignored = await existing(ignorePath)
-  const missing = ['roles.json', 'handoff/', 'gamestudio-root.txt'].filter(rule => !ignored.split(/\r?\n/).includes(rule))
+  const missing = ['roles.json', 'handoff/', 'worktrees/', 'gamestudio-root.txt'].filter(rule => !ignored.split(/\r?\n/).includes(rule))
   if (missing.length) await $.fs.write(ignorePath, ignored + (ignored && !ignored.endsWith('\n') ? '\n' : '') + missing.join('\n') + '\n')
   if (!(await $.fs.exists(ROLES_FILE))) await $.fs.write(ROLES_FILE, JSON.stringify(DEFAULT_ROLES, null, 2) + '\n')
   const locator = ROOT + '/gamestudio-root.txt'
@@ -689,6 +700,7 @@ export const register: Register = on => {
         'Codex 메인 세션에 일을 넘긴다. .dev-team/handoff/claude-NNN.md 를 만들고, Codex 는 그 파일을 보고 일한 뒤 상태와 결과를 같은 파일에 적는다.',
         '메인 세션(총괄 디렉터) 전용. 역할 표(.dev-team/roles.json)에서 Codex 가 맡은 역할(art·dev·qa)의 일은 팀장 대신 이 도구로 넘긴다.',
         'files 에는 Codex 가 바꿔도 되는 파일·폴더를 적는다. 같은 파일을 두 세션이 동시에 고치지 않게 하는 약속이다.',
+        'item 에 TODO.md 작업 항목 id(예: 2-4)를 주면 병렬 개발: Codex 는 브랜치 codex/<item> 의 작업 폴더 .dev-team/worktrees/codex-<item> 에서 만들고 커밋하며, 끝나면 개발 담당(dev)이 main 에 합친다.',
       ].join('\n'),
       inputSchema: {
         type: 'object',
@@ -700,6 +712,7 @@ export const register: Register = on => {
           done: { type: 'string', description: '완료 조건 (한국어)' },
           files: { type: 'string', description: 'Codex 가 바꿔도 되는 파일·폴더, 쉼표로 구분' },
           notes: { type: 'string', description: '참고 문서, 명세, 사전 검토 위험 (선택)' },
+          item: { type: 'string', description: 'TODO.md 작업 항목 id, 예: 2-4 (선택). 주면 Codex 가 따로 브랜치·작업 폴더에서 만든다' },
         },
         required: ['role', 'title', 'what', 'why', 'done', 'files'],
       },
@@ -811,6 +824,9 @@ export const register: Register = on => {
     if (!ROLE_KEYS.includes(role)) return { deny: `role 은 ${ROLE_KEYS.join('/')} 중 하나입니다.` }
     const missing = ['title', 'what', 'why', 'done', 'files'].filter(k => str(k) === '')
     if (missing.length) return { deny: `비울 수 없습니다: ${missing.join(', ')}` }
+    const item = str('item')
+    if (item && !ITEM_ID.test(item)) return { deny: 'item 은 TODO.md 작업 항목 id 입니다 (예: 2-4). 영문·숫자·.-_ 만 씁니다.' }
+    const work = item ? itemBranch('codex', item) : undefined
 
     await ensureScaffold($)
     const mine = (await listHandoffs($)).map(h => /^claude-(\d+)$/.exec(h.id)?.[1]).filter(Boolean).map(Number)
@@ -824,6 +840,7 @@ export const register: Register = on => {
       '- 상태: 대기',
       `- 만든 날: ${await today($)}`,
       `- 바꿔도 되는 파일: ${str('files')}`,
+      ...(work ? [`- 작업 항목: ${item}`, `- 브랜치: ${work.branch}`, `- 작업 폴더: ${work.folder}`] : []),
       '',
       '## 무엇',
       str('what'),
@@ -995,7 +1012,8 @@ export const register: Register = on => {
     }
 
     const roleKey = ROLE_AGENT[role]
-    if (roleKey !== undefined && (await loadRoles($))[roleKey] === 'codex') {
+    const helping = roleKey === 'dev' && (await listHandoffs($)).some(h => h.to === 'claude' && h.role === 'dev' && (h.status === '대기' || h.status === '진행'))
+    if (roleKey !== undefined && !helping && (await loadRoles($))[roleKey] === 'codex') {
       return {
         deny:
           `gamestudio 역할 표: ${ROLE_NAME[roleKey]}은(는) 지금 Codex 담당입니다 (${ROLES_FILE}). ` +

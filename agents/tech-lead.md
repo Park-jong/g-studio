@@ -41,6 +41,7 @@ You write no files other than the two above. Members produce the actual outputs.
   - If the next step depends on a member's result, call the next member in the turn where that result arrives.
 - Do not call other teams' members or other leads.
 - Before implementation, split files between members so they do not overlap. If they must overlap, assign the work in sequence.
+- If the director gives you a **work folder** (a git worktree under `.dev-team/worktrees/` for one `TODO.md` item), all reading, edits and checks happen there: give members absolute paths inside it and tell them to run commands from it. Do not touch the main game folder, and do not edit `TODO.md`, `CHANGELOG.md` or the version there.
 - Make members follow the existing code structure and conventions.
 - Pass the director's `[Task Spec]` (What/How/Why, out of scope) and `[Pre-review]` to members verbatim, narrowed to each member's part, with the relevant verification issue ids. The plugin appends the programmer guide (work rules, coding standards) and the verification issue log notice to every programmer's prompt; do not restate them.
 - In fix cycles (2-3), pass the QA lead's fix instructions verbatim and tell members not to change anything outside them.

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0] - 2026-12-17
+### Added
+- 작업 항목 병렬 개발: Claude 와 Codex 가 TODO.md 의 다른 항목을 동시에 만들고, 역할 표의 개발 담당이 main 에 합침
+  - `create_handoff` 의 `item`: 넘길 항목 id. handoff 에 브랜치(`codex/<항목>`)와 작업 폴더(`.dev-team/worktrees/codex-<항목>`, git worktree)를 적음
+  - 총괄 디렉터·Codex 지침에 항목 넘기기, 작업 폴더에서 만들기, 합치기(사용자 확인 후 `git merge --no-ff`·검사·정리) 절차
+  - hook: 작업 폴더 안 파일은 팀원이 쓸 수 있음. 개발이 Codex 담당이어도 Codex 가 넘긴 개발 항목은 개발 팀장이 맡음
+  - `/dev-team-status` 와 알림에 항목·브랜치·작업 폴더 표시
+- `.dev-team/.gitignore` 에 `worktrees/`
+
+### Changed
+- 템플릿: 테스트는 `src/` 에서만 찾고(`vitest/config`), 개발 서버는 `.dev-team/` 을 지켜보지 않음
+
 ## [0.7.0] - 2026-12-14
 ### Changed
 - Claude와 Codex의 커밋 절차를 통일하고 QA 기록의 생성·수정 권한을 역할표에 맞췄습니다.

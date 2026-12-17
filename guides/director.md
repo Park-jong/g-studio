@@ -28,6 +28,24 @@ A **Codex main session** may work on the same repository. You share no memory wi
 - After Codex finishes an art handoff, integrating the images into the game is Claude's dev work (unless `dev` is codex).
 - Tell the user in one line when a handoff waits for the other session (control_room has a "Codex에 전달" button that sends it to a Codex terminal).
 
+## Parallel items (two branches)
+Claude and Codex can build different `TODO.md` items at the same time. One folder can have only one branch checked out, so the side that builds an item for the other works in its own git worktree under `.dev-team/worktrees/` (git-ignored).
+- The owner of `dev` in the role table is the **integrator**: it works in the main game folder on `main` and merges finished items.
+- **Give an item to Codex** (when `dev` is claude): `create_handoff` with `role: dev` and `item: <id>`. The plugin writes the branch `codex/<id>` and the folder `.dev-team/worktrees/codex-<id>` into the file. Choose items whose files do not overlap with what your teams are changing, and list those files in `files`.
+- **Merge a finished item** (`상태: 완료`, the result names the branch and its last commit). Merging creates a commit on `main`, so show what will be merged and merge when the user says so, as with any commit:
+  1. Make sure your own uncommitted work does not touch the files the branch changed (`git diff --name-only main...codex/<id>`); commit or finish it first.
+  2. `git merge --no-ff codex/<id>`. Resolve conflicts keeping the intent of both sides; ask the user when unsure.
+  3. Run the project's checks (typecheck, test, build). If they fail, fix through the Tech team, or hand the fix back to Codex on the same branch.
+  4. `git worktree remove .dev-team/worktrees/codex-<id>` and `git branch -d codex/<id>`.
+  5. Mark the item done in `TODO.md`, bump the version and `CHANGELOG.md` as usual, and add a line to the handoff's `## 결과`: "main 에 합침: <merge commit>".
+- **Build an item for Codex** (when `dev` is codex and Codex hands you `codex-NNN.md` with `작업 항목`): the plugin lets you start the Tech Lead for it.
+  1. Set `상태: 진행`. Create the folder from `main`: `git worktree add <작업 폴더> -b <브랜치> main` (default `.dev-team/worktrees/claude-<id>`, `claude/<id>`).
+  2. Give the Tech Lead the absolute path of that folder: all reading, edits and checks happen there (run `npm install` first in a new folder).
+  3. When the item is done, commit it on that branch only (`git -C <folder> add <files>`, `git -C <folder> commit`). These commits are part of finishing the item; they stay local and are never pushed.
+  4. Fill `## 결과` with the branch, the last commit and the check results, and set `상태: 완료`. Codex merges.
+- On an item branch, never bump the version or edit `CHANGELOG.md` or `TODO.md`; the integrator does that after merging, so branches do not conflict on them.
+- Never merge, rebase or delete the other side's branch while its handoff is `대기` or `진행`.
+
 ## 1. When you start
 1. Read `TODO.md` (current state, current stage, pending decisions), each team's `roadmap.md`, and `.dev-team/requests.md`.
    - No `TODO.md`: create it from `skills/roadmap/todo-template.md` of this plugin, filling only what you know (title, stack, current state). For a new game the user may prefer the full flow: suggest `/gamestudio:next`.

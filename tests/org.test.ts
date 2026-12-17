@@ -138,6 +138,30 @@ test('handoff: 메인 세션만 만들고, 번호가 이어지며, Codex 쪽 소
   expect(second.context ?? []).toEqual([])
 })
 
+test('작업 항목 병렬 개발: 브랜치·작업 폴더가 적히고, 작업 폴더 안은 팀원이 쓸 수 있다', async ($, on) => {
+  const { files } = engine(on)
+  const args = { role: 'dev', title: '웨이브 구성표', what: '2-4 구현', why: 'TODO 2-4', done: '테스트 통과', files: 'src/waves/' }
+
+  await $.tool.call({ tool: 'mcp__gamestudio__create_handoff', ...args, item: '2-4' } as never)
+  const md = files.get('.dev-team/handoff/claude-001.md') ?? ''
+  expect(md).toContain('- 작업 항목: 2-4')
+  expect(md).toContain('- 브랜치: codex/2-4')
+  expect(md).toContain('- 작업 폴더: .dev-team/worktrees/codex-2-4')
+  // 항목 id 로 경로를 만들므로 이상한 값은 막는다
+  expect(JSON.stringify(await $.tool.call({ tool: 'mcp__gamestudio__create_handoff', ...args, item: '../x' } as never))).toContain('item 은')
+
+  // 개발이 Codex 담당이어도, Codex 가 Claude 에게 넘긴 개발 항목이 있으면 개발 팀이 맡는다
+  await runCommand($, 'dev-team-roles', 'dev codex')
+  expect((await spawn($, 'tech-lead', 'Build.')).deny).toContain('create_handoff')
+  files.set('.dev-team/handoff/codex-001.md', '# codex-001 체력바\n\n- 보낸 쪽: codex\n- 받는 쪽: claude\n- 역할: dev (개발)\n- 상태: 대기\n- 작업 항목: 2-5\n')
+  expect((await spawn($, 'tech-lead', 'Build 2-5.')).deny).toBe(undefined)
+  await spawn($, 'client-programmer', 'Code 2-5.', 'a1')
+
+  const write = (path: string) => $.tool.call({ tool: 'Write', file_path: path, content: 'x', agentId: 'a2' })
+  expect(JSON.stringify(await write('C:/game/.dev-team/worktrees/claude-2-5/src/hp.ts'))).not.toContain('gamestudio:')
+  expect(JSON.stringify(await write('C:/game/.dev-team/requests.md'))).toContain('자동 생성')
+})
+
 test('검증 문제 기록은 현재 QA 담당만 쓴다', async ($, on) => {
   const { files } = engine(on)
 
